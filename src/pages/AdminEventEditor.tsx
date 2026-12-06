@@ -2,9 +2,12 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  CheckCircle2,
   ExternalLink,
+  ImagePlus,
   QrCode,
   Save,
+  UploadCloud,
   Users,
 } from 'lucide-react';
 
@@ -531,43 +534,34 @@ export default function AdminEventEditor() {
             </label>
           </div>
 
-          {/* EVENT POSTER FILE */}
-          <label>
-            Upload event poster (JPG, PNG, WEBP)
-            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => {
-              const file = e.target.files?.[0] ?? null;
-              if (file && file.size > 10 * 1024 * 1024) { setError('Poster must be 10 MB or smaller.'); e.currentTarget.value = ''; return; }
-              if (file && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { setError('Choose a JPG, PNG, or WEBP poster.'); e.currentTarget.value = ''; return; }
-              setError(''); setPosterFile(file);
-            }} />
-            <small>The poster is uploaded to Supabase Storage when you save the event.</small>
-          </label>
-
-          {(posterFilePreview || form.posterUrl) && (
-            <div>
-              <p
-                style={{
-                  marginBottom: 8,
-                  opacity: 0.7,
-                  fontSize: 13,
-                }}
-              >
-                Poster preview
-              </p>
-
-              <img
-                className="poster-preview"
-                src={posterFilePreview || form.posterUrl}
-                alt="Event poster preview"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-                onLoad={(e) => {
-                  e.currentTarget.style.display = 'block';
-                }}
-              />
+          <section className="event-poster-upload" aria-labelledby="event-poster-title">
+            <div className="event-poster-upload-head">
+              <div><h2 id="event-poster-title">Event poster</h2><p>Upload the image guests will see on their ticket.</p></div>
             </div>
-          )}
+            <div className="event-poster-upload-grid">
+              <label className="event-poster-picker">
+                <input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  if (file && file.size > 10 * 1024 * 1024) { setError('Poster must be 10 MB or smaller.'); e.currentTarget.value = ''; return; }
+                  if (file && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { setError('Choose a JPG, PNG, or WEBP poster.'); e.currentTarget.value = ''; return; }
+                  setError(''); setPosterFile(file);
+                }} />
+                <UploadCloud size={28} aria-hidden="true" />
+                <strong>{posterFile ? 'Choose a different poster' : 'Choose a poster'}</strong>
+                <span>JPG, PNG or WEBP · up to 10 MB</span>
+              </label>
+              <div className={`event-poster-preview${posterFilePreview || form.posterUrl ? ' has-poster' : ''}`}>
+                {(posterFilePreview || form.posterUrl) ? <>
+                  <img src={posterFilePreview || form.posterUrl} alt="Event poster preview" />
+                  <span>{posterFilePreview ? 'Preview · save event to upload' : <><CheckCircle2 size={16} aria-hidden="true" /> Uploaded poster</>}</span>
+                </> : <>
+                  <ImagePlus size={30} aria-hidden="true" />
+                  <strong>No poster uploaded yet</strong>
+                  <span>After you choose a poster and save, its preview will appear here.</span>
+                </>}
+              </div>
+            </div>
+          </section>
 
           <button
             className="button primary full"
