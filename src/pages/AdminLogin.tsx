@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LockKeyhole } from 'lucide-react';
+import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 export default function AdminLogin() {
@@ -8,6 +8,8 @@ export default function AdminLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [resetMode, setResetMode] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -62,6 +64,6 @@ export default function AdminLogin() {
   }
 
   return <div className="admin-login-page page-transition"><div className="admin-login-card"><img src="/logo.png" alt="Marafiki Muziki"/><span className="section-tag">PRIVATE ADMIN ACCESS</span><h1>{resetMode ? 'Reset password.' : 'Welcome back.'}</h1><p>This page is intentionally hidden from the public website navigation.</p>
-    {resetMode ? <form onSubmit={finishReset}><label>New password<input type="password" minLength={8} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)}/></label>{error&&<div className="error-box">{error}</div>}<button className="button primary full" disabled={loading}>{loading?'Updating…':'Update Password'}</button></form> : <form onSubmit={submit}><label>Email<input type="email" required value={email} onChange={(e)=>setEmail(e.target.value)}/></label><label>Password<input type="password" required value={password} onChange={(e)=>setPassword(e.target.value)}/></label>{error&&<div className="error-box">{error}</div>}{notice&&<div className="success-box">{notice}</div>}<button className="button primary full" disabled={loading}><LockKeyhole size={18}/>{loading?'Signing in…':'Admin Sign In'}</button><button className="text-link" type="button" disabled={loading||!email} onClick={sendReset}>Forgot or migrated your password?</button></form>}
+    {resetMode ? <form onSubmit={finishReset}><label>New password<span className="password-field"><input type={showNewPassword ? 'text' : 'password'} minLength={8} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showNewPassword ? 'Hide password' : 'Show password'} aria-pressed={showNewPassword} onClick={() => setShowNewPassword((value) => !value)}>{showNewPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></span></label>{error&&<div className="error-box">{error}</div>}<button className="button primary full" disabled={loading}>{loading?'Updating…':'Update Password'}</button></form> : <form onSubmit={submit}><label>Email<input type="email" required value={email} onChange={(e)=>setEmail(e.target.value)}/></label><label>Password<span className="password-field"><input type={showPassword ? 'text' : 'password'} required value={password} onChange={(e)=>setPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></span></label>{error&&<div className="error-box">{error}</div>}{notice&&<div className="success-box">{notice}</div>}<button className="button primary full" disabled={loading}><LockKeyhole size={18}/>{loading?'Signing in…':'Admin Sign In'}</button><button className="text-link" type="button" disabled={loading||!email} onClick={sendReset}>Forgot or migrated your password?</button></form>}
   </div></div>;
 }
