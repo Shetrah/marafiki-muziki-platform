@@ -178,21 +178,23 @@ export default function AdminEventEditor() {
         setEvent(refreshed);
       }
     } catch (err: any) {
-      setError(err?.message || 'Unable to save event.');
+      const message = String(err?.message || 'Unable to save event.');
+      setError(/"alg"|algorithm.*header|invalid.*jwt/i.test(message)
+        ? 'Supabase rejected the Firebase sign-in token. Add this Firebase project under Supabase Authentication → Third-Party Auth, then retry the upload.'
+        : message);
     } finally {
       setSaving(false);
     }
   }
 
   async function recordPosterAsset(ownerEventId: string, path: string, file: File) {
-    const { data: authData } = await supabase.auth.getUser();
     const { error: assetError } = await supabase.from('event_assets').upsert({
       event_id: ownerEventId,
       storage_path: path,
       asset_type: 'poster',
       content_type: file.type,
       byte_size: file.size,
-      created_by: authData.user?.id ?? null,
+      created_by: null,
     }, { onConflict: 'storage_path' });
     if (assetError) throw assetError;
   }
@@ -542,13 +544,13 @@ export default function AdminEventEditor() {
               <label className="event-poster-picker">
                 <input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(e) => {
                   const file = e.target.files?.[0] ?? null;
-                  if (file && file.size > 10 * 1024 * 1024) { setError('Poster must be 10 MB or smaller.'); e.currentTarget.value = ''; return; }
+                  if (file && file.size > 30 * 1024 * 1024) { setError('Poster must be 30 MB or smaller.'); e.currentTarget.value = ''; return; }
                   if (file && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { setError('Choose a JPG, PNG, or WEBP poster.'); e.currentTarget.value = ''; return; }
                   setError(''); setPosterFile(file);
                 }} />
                 <UploadCloud size={28} aria-hidden="true" />
                 <strong>{posterFile ? 'Choose a different poster' : 'Choose a poster'}</strong>
-                <span>JPG, PNG or WEBP · up to 10 MB</span>
+                <span>JPG, PNG or WEBP · up to 30 MB</span>
               </label>
               <div className={`event-poster-preview${posterFilePreview || form.posterUrl ? ' has-poster' : ''}`}>
                 {(posterFilePreview || form.posterUrl) ? <>

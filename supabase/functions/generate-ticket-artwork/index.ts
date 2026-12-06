@@ -19,16 +19,16 @@ Deno.serve(async (request) => {
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY');
   const geminiKey = Deno.env.get('GEMINI_API_KEY');
-  if (!serviceKey || !geminiKey) return response({ error: 'Server secrets are not configured.' }, 500);
+  if (!serviceKey || !geminiKey || !Deno.env.get('FIREBASE_PROJECT_ID')) return response({ error: 'Server secrets are not configured.' }, 500);
 
   const authHeader = request.headers.get('Authorization');
   if (!authHeader) return response({ error: 'Authentication required.' }, 401);
+  const firebaseUid = firebaseUserId(authHeader, Deno.env.get('FIREBASE_PROJECT_ID') ?? '');
+  if (!firebaseUid) return response({ error: 'A valid Firebase administrator session is required.' }, 401);
   const userClient = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authHeader } } });
   const adminClient = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: authData, error: authError } = await userClient.auth.getUser();
-  if (authError || !authData.user) return response({ error: 'Authentication required.' }, 401);
-  const { data: profile } = await adminClient.from('profiles').select('role').eq('id', authData.user.id).maybeSingle();
-  if (profile?.role !== 'admin') return response({ error: 'Administrator access required.' }, 403);
+  const { data: admin } = await adminClient.from('firebase_admins').select('firebase_uid').eq('firebase_uid', firebaseUid).maybeSingle();
+  if (!admin) return response({ error: 'Administrator access required.' }, 403);
 
   let eventId = '';
   let variations = 1;
@@ -51,7 +51,7 @@ Deno.serve(async (request) => {
     if (!event?.poster_path) throw new Error('Upload an event poster before generating artwork.');
     const { data: poster, error: posterError } = await adminClient.storage.from('event-posters').download(event.poster_path);
     if (posterError || !poster) throw new Error('Could not load the event poster from Supabase Storage.');
-    if (poster.size > 10 * 1024 * 1024) throw new Error('Poster exceeds the 10 MB limit.');
+    if (poster.size > 30 * 1024 * 1024) throw new Error('Poster exceeds the 30 MB limit.');
     const posterBytes = new Uint8Array(await poster.arrayBuffer());
     const posterMime = poster.type || 'image/png';
 
@@ -62,7 +62,7 @@ Deno.serve(async (request) => {
 
     generationId = crypto.randomUUID();
     const { error: generationInsertError } = await adminClient.from('artwork_generations').insert({
-      id: generationId, event_id: eventId, requested_by: authData.user.id,
+      id: generationId, event_id: eventId, requested_by: null, requested_by_firebase_uid: firebaseUid,
       requested_model: requestedModel, variations, status: 'processing',
     });
     if (generationInsertError) throw generationInsertError;
@@ -165,4 +165,17 @@ function safeMessage(error: unknown) {
 
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+}
+
+function firebaseUserId(authHeader: string, expectedProject: string) {
+  try {
+    const token = authHeader.replace(/^Bearer\s+/i, '');
+    const encoded = token.split('.')[1];
+    if (!encoded || !expectedProject) return null;
+    const claims = JSON.parse(atob(encoded.replace(/-/g, '+').replace(/_/g, '/')));
+    if (claims.aud !== expectedProject || claims.iss !== `https://securetoken.google.com/${expectedProject}` || typeof claims.sub !== 'string') return null;
+    return claims.sub;
+  } catch {
+    return null;
+  }
 }

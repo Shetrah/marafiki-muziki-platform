@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { confirmPasswordReset, getIdTokenResult, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, verifyPasswordResetCode } from 'firebase/auth';
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
+import { firebaseAuth } from '../lib/firebase';
 import { supabase } from '../lib/supabase';
 
 export default function AdminLogin() {
@@ -8,6 +10,7 @@ export default function AdminLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [resetCode, setResetCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [resetMode, setResetMode] = useState(false);
@@ -15,39 +18,61 @@ export default function AdminLogin() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
 
+  async function checkAdmin(userId: string) {
+    const { data, error: lookupError } = await supabase
+      .from('firebase_admins')
+      .select('firebase_uid')
+      .eq('firebase_uid', userId)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+    return Boolean(data);
+  }
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('oobCode');
+    if (params.get('mode') !== 'resetPassword' || !code) return;
+    setResetCode(code);
+    setResetMode(true);
+    verifyPasswordResetCode(firebaseAuth, code).catch(() => setError('This password reset link is invalid or expired. Request a new one.'));
+  }, []);
+
   useEffect(() => {
     let active = true;
-    const check = async (userId?: string) => {
-      if (!userId) return;
-      const { data } = await supabase.from('profiles').select('role').eq('id', userId).maybeSingle();
-      if (active && data?.role === 'admin') navigate('/admin/dashboard', { replace: true });
-    };
-    supabase.auth.getUser().then(({ data }) => check(data.user?.id));
-    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY') { if (active) setResetMode(true); return; }
-      void check(session?.user.id);
+    const unsubscribe = onAuthStateChanged(firebaseAuth, async (user) => {
+      if (!user || resetMode) return;
+      try {
+        const token = await getIdTokenResult(user);
+        if (token.claims.role !== 'authenticated') return;
+        if (await checkAdmin(user.uid) && active) navigate('/admin/dashboard', { replace: true });
+      } catch { /* Sign-in below displays a clear error if Firebase or the admin registry is not configured. */ }
     });
-    return () => { active = false; listener.subscription.unsubscribe(); };
-  }, [navigate]);
+    return () => { active = false; unsubscribe(); };
+  }, [navigate, resetMode]);
 
   async function submit(event: FormEvent) {
     event.preventDefault(); setLoading(true); setError(''); setNotice('');
     try {
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({ email, password });
-      if (authError) throw authError;
-      const { data: profile, error: profileError } = await supabase.from('profiles').select('role').eq('id', authData.user.id).maybeSingle();
-      if (profileError || profile?.role !== 'admin') { await supabase.auth.signOut(); throw new Error('This account is not registered as a Marafiki Muziki administrator.'); }
+      const { user } = await signInWithEmailAndPassword(firebaseAuth, email.trim(), password);
+      const token = await getIdTokenResult(user, true);
+      if (token.claims.role !== 'authenticated') {
+        await signOut(firebaseAuth);
+        throw new Error('Firebase sign-in worked, but this account is missing the authenticated access claim required by Supabase. Follow the Firebase setup in README.md.');
+      }
+      if (!await checkAdmin(user.uid)) {
+        await signOut(firebaseAuth);
+        throw new Error('This Firebase account is not listed as an administrator in Supabase. Add its Firebase UID to public.firebase_admins.');
+      }
       navigate('/admin/dashboard');
-    } catch (reason: any) { setError(reason?.message || 'Unable to sign in.'); }
+    } catch (reason: any) { setError(reason?.message || 'Unable to sign in with Firebase.'); }
     finally { setLoading(false); }
   }
 
   async function sendReset() {
     setLoading(true); setError(''); setNotice('');
     try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/admin` });
-      if (resetError) throw resetError;
-      setNotice('If this email belongs to an account, a password reset link has been sent.');
+      await sendPasswordResetEmail(firebaseAuth, email.trim(), { url: `${window.location.origin}/admin` });
+      setNotice('If this email belongs to a Firebase account, a password reset link has been sent.');
     } catch (reason: any) { setError(reason?.message || 'Could not request a password reset.'); }
     finally { setLoading(false); }
   }
@@ -55,15 +80,15 @@ export default function AdminLogin() {
   async function finishReset(event: FormEvent) {
     event.preventDefault(); setLoading(true); setError('');
     try {
-      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
-      if (updateError) throw updateError;
-      setResetMode(false); setPassword(''); setNotice('Password updated. Sign in with your new password.');
-      await supabase.auth.signOut();
-    } catch (reason: any) { setError(reason?.message || 'Could not update the password.'); }
+      await confirmPasswordReset(firebaseAuth, resetCode, newPassword);
+      setResetMode(false); setResetCode(''); setNewPassword(''); setPassword('');
+      window.history.replaceState({}, '', '/admin');
+      setNotice('Password updated. Sign in with your new password.');
+    } catch (reason: any) { setError(reason?.message || 'Could not update the Firebase password.'); }
     finally { setLoading(false); }
   }
 
-  return <div className="admin-login-page page-transition"><div className="admin-login-card"><img src="/logo.png" alt="Marafiki Muziki"/><span className="section-tag">PRIVATE ADMIN ACCESS</span><h1>{resetMode ? 'Reset password.' : 'Welcome back.'}</h1><p>This page is intentionally hidden from the public website navigation.</p>
-    {resetMode ? <form onSubmit={finishReset}><label>New password<span className="password-field"><input type={showNewPassword ? 'text' : 'password'} minLength={8} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showNewPassword ? 'Hide password' : 'Show password'} aria-pressed={showNewPassword} onClick={() => setShowNewPassword((value) => !value)}>{showNewPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></span></label>{error&&<div className="error-box">{error}</div>}<button className="button primary full" disabled={loading}>{loading?'Updating…':'Update Password'}</button></form> : <form onSubmit={submit}><label>Email<input type="email" required value={email} onChange={(e)=>setEmail(e.target.value)}/></label><label>Password<span className="password-field"><input type={showPassword ? 'text' : 'password'} required value={password} onChange={(e)=>setPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></span></label>{error&&<div className="error-box">{error}</div>}{notice&&<div className="success-box">{notice}</div>}<button className="button primary full" disabled={loading}><LockKeyhole size={18}/>{loading?'Signing in…':'Admin Sign In'}</button><button className="text-link" type="button" disabled={loading||!email} onClick={sendReset}>Forgot or migrated your password?</button></form>}
+  return <div className="admin-login-page page-transition"><div className="admin-login-card"><img src="/logo.png" alt="Marafiki Muziki"/><span className="section-tag">PRIVATE ADMIN ACCESS</span><h1>{resetMode ? 'Reset password.' : 'Welcome back.'}</h1><p>Sign in with your Firebase administrator account.</p>
+    {resetMode ? <form onSubmit={finishReset}><label>New password<span className="password-field"><input type={showNewPassword ? 'text' : 'password'} minLength={8} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showNewPassword ? 'Hide password' : 'Show password'} aria-pressed={showNewPassword} onClick={() => setShowNewPassword((value) => !value)}>{showNewPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></span></label>{error&&<div className="error-box">{error}</div>}<button className="button primary full" disabled={loading}>{loading?'Updating…':'Update Password'}</button></form> : <form onSubmit={submit}><label>Email<input type="email" required value={email} onChange={(e)=>setEmail(e.target.value)}/></label><label>Password<span className="password-field"><input type={showPassword ? 'text' : 'password'} required value={password} onChange={(e)=>setPassword(e.target.value)}/><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></span></label>{error&&<div className="error-box">{error}</div>}{notice&&<div className="success-box">{notice}</div>}<button className="button primary full" disabled={loading}><LockKeyhole size={18}/>{loading?'Signing in…':'Admin Sign In'}</button><button className="text-link" type="button" disabled={loading||!email} onClick={sendReset}>Forgot password?</button></form>}
   </div></div>;
 }

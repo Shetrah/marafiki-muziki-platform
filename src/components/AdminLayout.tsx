@@ -1,7 +1,8 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { CalendarDays, ImagePlus, LayoutDashboard, LogOut, Music2 } from 'lucide-react';
 import { useEffect } from 'react';
-import { supabase } from '../lib/supabase';
+import { signOut } from 'firebase/auth';
+import { firebaseAuth } from '../lib/firebase';
 import PageTransition from './PageTransition';
 
 export default function AdminLayout() {
@@ -13,7 +14,7 @@ export default function AdminLayout() {
   }, [location.pathname]);
 
   async function logout() {
-    await supabase.auth.signOut();
+    await signOut(firebaseAuth);
     navigate('/admin');
   }
 

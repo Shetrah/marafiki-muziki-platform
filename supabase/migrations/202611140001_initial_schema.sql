@@ -283,7 +283,7 @@ grant update on public.artwork_budgets to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 
 insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
-values ('event-posters', 'event-posters', true, 10485760, array['image/jpeg','image/png','image/webp']),
+values ('event-posters', 'event-posters', true, 31457280, array['image/jpeg','image/png','image/webp']),
        ('event-assets', 'event-assets', false, 104857600, null),
        ('generated-tickets', 'generated-tickets', false, 20971520, array['image/png','application/pdf'])
 on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;

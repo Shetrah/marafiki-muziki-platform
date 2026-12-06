@@ -88,6 +88,13 @@ for (const firebaseUser of users) {
     password_reset_required: true,
   });
   if (profileError) throw profileError;
+  if (adminIds.has(firebaseUser.uid)) {
+    const { error: firebaseAdminError } = await supabase.from('firebase_admins').upsert({
+      firebase_uid: firebaseUser.uid,
+      email: firebaseUser.email.toLowerCase(),
+    });
+    if (firebaseAdminError) throw firebaseAdminError;
+  }
 }
 report.destination.authUsers = identityMap.size;
 

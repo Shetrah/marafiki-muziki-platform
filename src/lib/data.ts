@@ -1,4 +1,5 @@
-import { supabase } from './supabase';
+import { supabase, supabaseAuth } from './supabase';
+import { firebaseAuth } from './firebase';
 import type { BookingWithId, EventDoc, EventWithId, PublicTicketWithId } from './types';
 
 type EventRow = Record<string, any>;
@@ -116,14 +117,15 @@ async function loadEvents(admin: boolean) {
 }
 
 export async function ensureGuestAuth() {
-  const { data: current } = await supabase.auth.getUser();
+  if (firebaseAuth.currentUser) throw new Error('Sign out of the administrator account before making a public booking.');
+  const { data: current } = await supabaseAuth.auth.getUser();
   if (current.user?.is_anonymous) return current.user;
   if (current.user) {
-    const { data: profile } = await supabase.from('profiles').select('role').eq('id', current.user.id).maybeSingle();
+    const { data: profile } = await supabaseAuth.from('profiles').select('role').eq('id', current.user.id).maybeSingle();
     if (profile?.role === 'admin') throw new Error('You are signed in as an administrator. Sign out before making a public booking.');
     return current.user;
   }
-  const { data, error } = await supabase.auth.signInAnonymously();
+  const { data, error } = await supabaseAuth.auth.signInAnonymously();
   if (error) {
     if (/anonymous/i.test(error.message) || error.status === 422) throw new Error('Anonymous sign-in is not enabled in Supabase Authentication settings.');
     throw error;
@@ -178,7 +180,7 @@ export async function updateEvent(eventId: string, payload: Partial<EventDoc>) {
 export async function createBooking(eventId: string, input: { fullName: string; phone: string; email: string; quantity: number }) {
   await ensureGuestAuth();
   const id = await resolveEventId(eventId);
-  const { data, error } = await supabase.rpc('create_booking', {
+  const { data, error } = await supabaseAuth.rpc('create_booking', {
     p_event_id: id,
     p_full_name: input.fullName.trim(),
     p_email: input.email.trim().toLowerCase(),
