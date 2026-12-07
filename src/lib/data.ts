@@ -183,6 +183,49 @@ export async function updateEvent(eventId: string, payload: Partial<EventDoc>) {
   if (error) throw error;
 }
 
+export async function deleteEvent(eventId: string) {
+  const id = await resolveEventId(eventId);
+  const [eventResult, assetsResult, ticketsResult, artworkResult] = await Promise.all([
+    supabase.from('events').select('poster_path').eq('id', id).single(),
+    supabase.from('event_assets').select('storage_path,asset_type').eq('event_id', id),
+    supabase.from('tickets').select('png_path,pdf_path').eq('event_id', id),
+    supabase.from('artwork_generations').select('results').eq('event_id', id),
+  ]);
+  if (eventResult.error) throw eventResult.error;
+  if (assetsResult.error) throw assetsResult.error;
+  if (ticketsResult.error) throw ticketsResult.error;
+  if (artworkResult.error) throw artworkResult.error;
+
+  const posterPaths = new Set<string>();
+  if (eventResult.data.poster_path) posterPaths.add(eventResult.data.poster_path);
+  const assetPaths: string[] = [];
+  for (const asset of assetsResult.data ?? []) {
+    if (asset.asset_type === 'poster') posterPaths.add(asset.storage_path);
+    else assetPaths.push(asset.storage_path);
+  }
+  const ticketPaths = (ticketsResult.data ?? [])
+    .flatMap((ticket) => [ticket.png_path, ticket.pdf_path])
+    .filter((path): path is string => Boolean(path));
+  const artworkPaths = (artworkResult.data ?? []).flatMap((generation) =>
+    Array.isArray(generation.results)
+      ? generation.results.flatMap((result: Record<string, unknown>) => [result.pngPath, result.pdfPath])
+      : [],
+  ).filter((path): path is string => typeof path === 'string' && !!path);
+
+  const { error: deleteError } = await supabase.from('events').delete().eq('id', id);
+  if (deleteError) throw deleteError;
+
+  const cleanup = await Promise.all([
+    posterPaths.size ? supabase.storage.from('event-posters').remove([...posterPaths]) : Promise.resolve({ error: null }),
+    assetPaths.length ? supabase.storage.from('event-assets').remove(assetPaths) : Promise.resolve({ error: null }),
+    ticketPaths.length || artworkPaths.length
+      ? supabase.storage.from('generated-tickets').remove([...new Set([...ticketPaths, ...artworkPaths])])
+      : Promise.resolve({ error: null }),
+  ]);
+  const cleanupError = cleanup.find((result) => result.error)?.error;
+  if (cleanupError) throw new Error(`Event and records were deleted, but some stored files could not be removed: ${cleanupError.message}`);
+}
+
 export async function createBooking(eventId: string, input: { fullName: string; phone: string; email: string; quantity: number }) {
   await ensureGuestAuth();
   const id = await resolveEventId(eventId);
