@@ -3,6 +3,9 @@ import PublicLayout from './components/PublicLayout';
 import AdminLayout from './components/AdminLayout';
 import AdminGuard from './components/AdminGuard';
 import Home from './pages/Home';
+import About from './pages/About';
+import Sound from './pages/Sound';
+import Contact from './pages/Contact';
 import Events from './pages/Events';
 import EventDetails from './pages/EventDetails';
 import PublicTicket from './pages/PublicTicket';
@@ -16,6 +19,9 @@ const router = createBrowserRouter([
   {
     path:'/', element:<PublicLayout/>, children:[
       {index:true, element:<Home/>},
+      {path:'about', element:<About/>},
+      {path:'sound', element:<Sound/>},
+      {path:'contact', element:<Contact/>},
       {path:'events', element:<Events/>},
       {path:'events/:eventId', element:<EventDetails/>},
       {path:'ticket/:eventId/:ticketId', element:<PublicTicket/>},

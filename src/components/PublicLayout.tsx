@@ -30,9 +30,9 @@ export default function PublicLayout() {
         <nav className={open ? 'public-nav open' : 'public-nav'}>
           <NavLink to="/" end onClick={() => setOpen(false)}>Home</NavLink>
           <NavLink to="/events" onClick={() => setOpen(false)}>Events</NavLink>
-          <a href="/#about" onClick={() => setOpen(false)}>About</a>
-          <a href="/#sound" onClick={() => setOpen(false)}>Our Sound</a>
-          <a href="/#contact" onClick={() => setOpen(false)}>Contact</a>
+          <NavLink to="/about" onClick={() => setOpen(false)}>About</NavLink>
+          <NavLink to="/sound" onClick={() => setOpen(false)}>Our Sound</NavLink>
+          <NavLink to="/contact" onClick={() => setOpen(false)}>Contact</NavLink>
           <Link to="/events" className="nav-cta" onClick={() => setOpen(false)}><Ticket size={17}/> Book an Event</Link>
         </nav>
       </header>

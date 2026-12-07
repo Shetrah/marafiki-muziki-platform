@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, Disc3, Headphones, Mic2, Music2, Sparkles, Ticket } from 'lucide-react';
+import { ArrowRight, CalendarDays, Music2, Sparkles, Ticket } from 'lucide-react';
 import { subscribePublishedEvents } from '../lib/data';
 import { formatDate, formatTimeRange, isEventPast } from '../lib/format';
 import type { EventWithId } from '../lib/types';
@@ -21,10 +21,7 @@ export default function Home() {
           <p>Marafiki Muziki creates intimate live experiences where people connect, sing, laugh and leave with memories that stay long after the final note.</p>
           <div className="hero-buttons">
             <Link className="button primary" to="/events"><Ticket size={19}/> Explore Events</Link>
-            <a className="button glass" href="#about"><Music2 size={19}/> Meet the Band</a>
-          </div>
-          <div className="sound-strip">
-            <div><Mic2/><span>Live Sessions</span></div><div><Disc3/><span>Signature Vibes</span></div><div><Headphones/><span>Immersive Sound</span></div>
+            <Link className="button glass" to="/about"><Music2 size={19}/> Meet the Band</Link>
           </div>
         </div>
         <div className="hero-art">
@@ -55,20 +52,6 @@ export default function Home() {
         </section>
       )}
 
-      <section id="about" className="about-band section-pad">
-        <div className="about-mark"><img src="/logo.png" alt="Marafiki Muziki"/></div>
-        <div className="about-copy"><span className="section-tag">WHO WE ARE</span><h2>A band that brings you home.</h2><p>Marafiki Muziki is built around connection. Our live experiences blend musicianship, atmosphere and community into nights that feel personal rather than ordinary. We believe the best music does more than entertain — it creates belonging.</p><Link className="text-link" to="/events">See what’s coming next <ArrowRight size={17}/></Link></div>
-      </section>
-
-      <section id="sound" className="sound-section section-pad">
-        <div className="section-heading centered"><span>THE MARAFIKI EXPERIENCE</span><h2>Feel every note. Live every moment.</h2></div>
-        <div className="experience-grid">
-          <article><div className="icon-orb"><Mic2/></div><h3>Live Music</h3><p>Authentic performances designed to feel close, warm and human.</p></article>
-          <article><div className="icon-orb"><Sparkles/></div><h3>Curated Atmosphere</h3><p>Every event is shaped around mood, energy and memorable visual identity.</p></article>
-          <article><div className="icon-orb"><Music2/></div><h3>Community</h3><p>Come as a guest and leave feeling like part of the Marafiki family.</p></article>
-        </div>
-      </section>
-
       <section className="events-teaser section-pad">
         <div className="section-heading"><span>EVENTS</span><h2>Choose your vibe.</h2></div>
         <div className="event-card-grid">
@@ -78,7 +61,6 @@ export default function Home() {
         {upcomingEvents.length > 0 && <div className="center-action"><Link className="button glass" to="/events">View All Events</Link></div>}
       </section>
 
-      <section id="contact" className="final-cta section-pad"><div><span className="section-tag">STAY CLOSE TO THE MUSIC</span><h2>Ready for the next vibe?</h2><p>Explore our upcoming events and reserve your space before the room fills up.</p></div><Link className="button primary" to="/events">Find an Event <ArrowRight size={18}/></Link></section>
     </>
   );
 }
