@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Disc3, Headphones, Mic2, Music2, Sparkles, Ticket } from 'lucide-react';
 import { subscribePublishedEvents } from '../lib/data';
-import { formatDate, formatTimeRange } from '../lib/format';
+import { formatDate, formatTimeRange, isEventPast } from '../lib/format';
 import type { EventWithId } from '../lib/types';
 
 export default function Home() {
   const [events, setEvents] = useState<EventWithId[]>([]);
   useEffect(() => subscribePublishedEvents(setEvents), []);
-  const featured = events[0];
+  const upcomingEvents = events.filter((event) => !isEventPast(event.eventDate, event.status));
+  const featured = upcomingEvents[0];
 
   return (
     <>
@@ -38,7 +39,7 @@ export default function Home() {
         <section className="featured-event section-pad">
           <div className="section-heading"><span>UP NEXT</span><h2>Your next unforgettable night.</h2><p>Reserve your place online and receive a QR e-ticket instantly.</p></div>
           <div className="featured-card">
-            <div className="featured-poster"><img src={featured.posterUrl || '/poster.png'} alt={featured.title}/></div>
+            {featured.posterUrl && <div className="featured-poster"><img src={featured.posterUrl} alt={featured.title}/></div>}
             <div className="featured-copy">
               <span className="event-chip">NEXT EVENT</span>
               <h3>{featured.title}</h3>
@@ -71,10 +72,10 @@ export default function Home() {
       <section className="events-teaser section-pad">
         <div className="section-heading"><span>EVENTS</span><h2>Choose your vibe.</h2></div>
         <div className="event-card-grid">
-          {events.slice(0,3).map(event => <Link to={`/events/${event.id}`} className="public-event-card" key={event.id}><div className="event-card-image"><img src={event.posterUrl || '/poster.png'} alt={event.title}/><span>{Math.max(event.capacity-event.reserved,0)} left</span></div><div className="event-card-body"><small>{formatDate(event.eventDate)}</small><h3>{event.title}</h3><p>{event.venue}</p><div>View & book <ArrowRight size={16}/></div></div></Link>)}
-          {events.length === 0 && <div className="empty-public-card"><Music2/><h3>New experiences are coming.</h3><p>Upcoming Marafiki Muziki events will appear here as soon as they are published.</p></div>}
+          {upcomingEvents.slice(0,3).map(event => <Link to={`/events/${event.id}`} className="public-event-card" key={event.id}><div className="event-card-image">{event.posterUrl && <img src={event.posterUrl} alt={event.title}/>}<span>{Math.max(event.capacity-event.reserved,0)} left</span></div><div className="event-card-body"><small>{formatDate(event.eventDate)}</small><h3>{event.title}</h3><p>{event.venue}</p><div>View & book <ArrowRight size={16}/></div></div></Link>)}
+          {upcomingEvents.length === 0 && <div className="empty-public-card"><Music2/><h3>New experiences are coming.</h3><p>Upcoming Marafiki Muziki events will appear here as soon as they are published.</p></div>}
         </div>
-        {events.length > 0 && <div className="center-action"><Link className="button glass" to="/events">View All Events</Link></div>}
+        {upcomingEvents.length > 0 && <div className="center-action"><Link className="button glass" to="/events">View All Events</Link></div>}
       </section>
 
       <section id="contact" className="final-cta section-pad"><div><span className="section-tag">STAY CLOSE TO THE MUSIC</span><h2>Ready for the next vibe?</h2><p>Explore our upcoming events and reserve your space before the room fills up.</p></div><Link className="button primary" to="/events">Find an Event <ArrowRight size={18}/></Link></section>

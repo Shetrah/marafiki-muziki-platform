@@ -1,8 +1,8 @@
 {
-  "name": "marafiki-firebase-migration",
+  "name": "marafiki-legacy-data-migration",
   "private": true,
   "type": "module",
-  "scripts": { "migrate": "node migrate.mjs", "set-firebase-auth-claim": "node set-firebase-auth-claim.mjs" },
+  "scripts": { "migrate": "node migrate.mjs" },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",
     "firebase-admin": "^13.0.0"

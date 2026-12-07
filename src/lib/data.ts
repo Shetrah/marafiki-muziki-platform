@@ -1,5 +1,4 @@
 import { supabase, supabaseAuth } from './supabase';
-import { firebaseAuth } from './firebase';
 import type { BookingWithId, EventDoc, EventWithId, PublicTicketWithId } from './types';
 
 type EventRow = Record<string, any>;
@@ -11,14 +10,14 @@ function eventFromRow(row: EventRow): EventWithId {
     id: row.id,
     slug: row.slug,
     title: row.title,
-    description: row.description ?? '',
-    organizer: row.organizer ?? 'Marafiki Muziki',
+    description: row.description,
+    organizer: row.organizer,
     eventDate: row.event_date,
     startTime: row.start_time,
     endTime: row.end_time,
     venue: row.venue,
-    venueNote: row.venue_note ?? '',
-    musicBy: row.music_by ?? '',
+    venueNote: row.venue_note,
+    musicBy: row.music_by,
     posterUrl,
     capacity: row.capacity,
     reserved: row.reserved,
@@ -43,14 +42,14 @@ function eventPayload(payload: Partial<EventDoc>) {
   const values: Record<string, unknown> = {
     title: rest.title,
     slug: rest.slug,
-    description: rest.description ?? '',
-    organizer: rest.organizer ?? 'Marafiki Muziki',
+    description: rest.description,
+    organizer: rest.organizer,
     event_date: rest.eventDate,
     start_time: rest.startTime,
     end_time: rest.endTime,
     venue: rest.venue,
-    venue_note: rest.venueNote ?? '',
-    music_by: rest.musicBy ?? '',
+    venue_note: rest.venueNote,
+    music_by: rest.musicBy,
     ...(posterUrl !== undefined ? { poster_path: posterUrl ? storagePathFromPublicUrl(posterUrl, 'event-posters') : null } : {}),
     capacity: rest.capacity,
     max_tickets_per_booking: rest.maxTicketsPerBooking,
@@ -108,16 +107,15 @@ async function resolveEventId(value: string) {
   return data.id as string;
 }
 
-async function loadEvents(admin: boolean) {
+async function loadEvents(admin: boolean, publicHistory = false) {
   let query = supabase.from('events').select('*').order('event_date', { ascending: admin ? false : true });
-  if (!admin) query = query.eq('status', 'published');
+  if (!admin) query = publicHistory ? query.in('status', ['published', 'completed']) : query.eq('status', 'published');
   const { data, error } = await query;
   if (error) throw error;
   return (data ?? []).map(eventFromRow);
 }
 
 export async function ensureGuestAuth() {
-  if (firebaseAuth.currentUser) throw new Error('Sign out of the administrator account before making a public booking.');
   const { data: current } = await supabaseAuth.auth.getUser();
   if (current.user?.is_anonymous) return current.user;
   if (current.user) {
@@ -138,6 +136,14 @@ export function subscribePublishedEvents(callback: (events: EventWithId[]) => vo
   const load = () => void loadEvents(false).then((rows) => { if (active) callback(rows); }).catch((error: Error) => onError?.(error.message));
   load();
   const channel = supabase.channel(`public-events-${crypto.randomUUID()}`).on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, load).subscribe();
+  return () => { active = false; void supabase.removeChannel(channel); };
+}
+
+export function subscribePublicEventHistory(callback: (events: EventWithId[]) => void, onError?: (message: string) => void) {
+  let active = true;
+  const load = () => void loadEvents(false, true).then((rows) => { if (active) callback(rows); }).catch((error: Error) => onError?.(error.message));
+  load();
+  const channel = supabase.channel(`public-event-history-${crypto.randomUUID()}`).on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, load).subscribe();
   return () => { active = false; void supabase.removeChannel(channel); };
 }
 

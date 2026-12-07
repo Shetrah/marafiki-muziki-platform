@@ -25,6 +25,8 @@ const report = { mode: apply ? 'apply' : 'dry-run', source: {}, destination: {},
 
 const eventSnapshots = await firestore.collection('events').get();
 const adminSnapshots = await firestore.collection('admins').get();
+const rootBookingSnapshots = await firestore.collection('bookings').get();
+const rootPosterSnapshot = await firestore.doc('settings/eventPoster').get();
 const sourceEvents = [];
 for (const eventDoc of eventSnapshots.docs) {
   const [bookingSnapshot, ticketSnapshot] = await Promise.all([
@@ -32,10 +34,24 @@ for (const eventDoc of eventSnapshots.docs) {
     eventDoc.ref.collection('tickets').get(),
   ]);
   sourceEvents.push({ id: eventDoc.id, data: eventDoc.data(), bookings: bookingSnapshot.docs, tickets: ticketSnapshot.docs });
-  report.source.bookings = (report.source.bookings ?? 0) + bookingSnapshot.size;
-  report.source.tickets = (report.source.tickets ?? 0) + ticketSnapshot.size;
 }
 report.source.events = sourceEvents.length;
+for (const bookingDoc of rootBookingSnapshots.docs) {
+  const booking = bookingDoc.data();
+  const matchingEvent = sourceEvents.find((event) => event.id === booking.eventId || event.data.legacy_id === booking.eventId)
+    ?? (sourceEvents.length === 1 && !booking.eventId ? sourceEvents[0] : null);
+  if (matchingEvent && !matchingEvent.bookings.some((item) => item.id === bookingDoc.id)) matchingEvent.bookings.push(bookingDoc);
+}
+const rootPosterUrl = rootPosterSnapshot.data()?.url;
+if (rootPosterUrl) {
+  const targetEvent = sourceEvents.find((event) => event.id === 'living-room-vibe-2026') ?? (sourceEvents.length === 1 ? sourceEvents[0] : null);
+  if (targetEvent && !targetEvent.data.posterUrl) targetEvent.data.posterUrl = rootPosterUrl;
+}
+report.source.bookings = sourceEvents.reduce((count, event) => count + event.bookings.length, 0);
+report.source.tickets = sourceEvents.reduce((count, event) => {
+  const nestedTicketIds = new Set(event.tickets.map((ticket) => ticket.id));
+  return count + event.tickets.length + event.bookings.filter((booking) => !nestedTicketIds.has(booking.id)).length;
+}, 0);
 report.source.admins = adminSnapshots.size;
 report.source.firebaseAuthUsers = await countFirebaseUsers(firebaseAuth);
 const [sourceFiles] = await firebaseBucket.getFiles();
@@ -57,44 +73,30 @@ for (const firebaseUser of users) {
     report.warnings.push(`Firebase user ${firebaseUser.uid} has no email; identity was not recreated. Its existing bookings remain preserved with the legacy UID.`);
     continue;
   }
-  let supabaseId = await lookupIdentity(supabase, firebaseUser.uid);
+  const emailKey = `email:${firebaseUser.email.toLowerCase()}`;
+  let supabaseId = existingUsers.get(emailKey)?.id;
   if (!supabaseId) {
-    const existing = existingUsers.get(firebaseUser.email.toLowerCase());
-    if (existing) supabaseId = existing.id;
-    else {
-      const generatedPassword = randomBytes(36).toString('base64url');
-      const { data, error } = await supabase.auth.admin.createUser({
-        email: firebaseUser.email,
-        password: generatedPassword,
-        email_confirm: firebaseUser.emailVerified,
-        user_metadata: { full_name: firebaseUser.displayName ?? '', migrated_from_firebase: true },
-        app_metadata: { legacy_firebase_uid: firebaseUser.uid },
-      });
-      if (error) throw new Error(`Could not migrate auth user ${firebaseUser.email}: ${error.message}`);
-      supabaseId = data.user.id;
-      existingUsers.set(firebaseUser.email.toLowerCase(), data.user);
-    }
+    const generatedPassword = randomBytes(36).toString('base64url');
+    const { data, error } = await supabase.auth.admin.createUser({
+      email: firebaseUser.email,
+      password: generatedPassword,
+      email_confirm: firebaseUser.emailVerified,
+      user_metadata: { full_name: firebaseUser.displayName ?? '' },
+    });
+    if (error) throw new Error(`Could not migrate auth user ${firebaseUser.email}: ${error.message}`);
+    supabaseId = data.user.id;
+    existingUsers.set(emailKey, data.user);
   }
   identityMap.set(firebaseUser.uid, supabaseId);
-  const { error: identityError } = await supabase.from('legacy_identity_map').upsert({ firebase_uid: firebaseUser.uid, supabase_user_id: supabaseId, email: firebaseUser.email.toLowerCase() });
-  if (identityError) throw identityError;
   const { error: profileError } = await supabase.from('profiles').upsert({
     id: supabaseId,
     email: firebaseUser.email.toLowerCase(),
     full_name: firebaseUser.displayName ?? '',
     phone: firebaseUser.phoneNumber ?? '',
     role: adminIds.has(firebaseUser.uid) ? 'admin' : 'customer',
-    legacy_firebase_uid: firebaseUser.uid,
     password_reset_required: true,
   });
   if (profileError) throw profileError;
-  if (adminIds.has(firebaseUser.uid)) {
-    const { error: firebaseAdminError } = await supabase.from('firebase_admins').upsert({
-      firebase_uid: firebaseUser.uid,
-      email: firebaseUser.email.toLowerCase(),
-    });
-    if (firebaseAdminError) throw firebaseAdminError;
-  }
 }
 report.destination.authUsers = identityMap.size;
 
@@ -126,7 +128,7 @@ for (const source of sourceEvents) {
     checked_in: Number(source.data.checkedIn ?? 0),
     max_tickets_per_booking: Number(source.data.maxTicketsPerBooking ?? 4),
     booking_open: Boolean(source.data.bookingOpen),
-    status: ['draft', 'published', 'completed', 'cancelled'].includes(source.data.status) ? source.data.status : 'draft',
+    status: ['draft', 'published', 'completed', 'cancelled'].includes(source.data.status) ? source.data.status : 'published',
   }, { onConflict: 'legacy_id' });
   if (error) throw new Error(`Event ${source.id}: ${error.message}`);
 }
@@ -177,7 +179,7 @@ for (const source of sourceEvents) {
       const contentType = response.headers.get('content-type')?.split(';')[0] ?? '';
       if (!response.ok || !['image/jpeg','image/png','image/webp'].includes(contentType)) throw new Error('External poster is unavailable or has an unsupported type.');
       const bytes = Buffer.from(await response.arrayBuffer());
-      if (bytes.length > 10 * 1024 * 1024) throw new Error('Poster exceeds 10 MB.');
+      if (bytes.length > 30 * 1024 * 1024) throw new Error('Poster exceeds 30 MB.');
       const extension = contentType === 'image/jpeg' ? 'jpg' : contentType === 'image/webp' ? 'webp' : 'png';
       posterPath = `events/${eventId}/poster.${extension}`;
       const { error: uploadError } = await supabase.storage.from('event-posters').upload(posterPath, bytes, { contentType, upsert: true });
@@ -208,7 +210,6 @@ for (const source of sourceEvents) {
       legacy_id: `${source.id}/${bookingDoc.id}`,
       event_id: eventId,
       user_id: userId,
-      legacy_owner_uid: firebaseUid,
       booking_code: booking.bookingCode || `LEG-${source.id.slice(0, 6)}-${bookingDoc.id.slice(0, 8)}`.toUpperCase(),
       full_name: booking.fullName || 'Guest',
       email: (booking.email || '').toLowerCase(),
@@ -296,16 +297,12 @@ async function listSupabaseUsers(client) {
   for (let page = 1; ; page += 1) {
     const { data, error } = await client.auth.admin.listUsers({ page, perPage: 1000 });
     if (error) throw error;
-    for (const user of data.users) if (user.email) users.set(user.email.toLowerCase(), user);
+    for (const user of data.users) {
+      if (user.email) users.set(`email:${user.email.toLowerCase()}`, user);
+    }
     if (data.users.length < 1000) break;
   }
   return users;
-}
-
-async function lookupIdentity(client, uid) {
-  const { data, error } = await client.from('legacy_identity_map').select('supabase_user_id').eq('firebase_uid', uid).maybeSingle();
-  if (error) throw error;
-  return data?.supabase_user_id ?? null;
 }
 
 function firebaseDate(value) {

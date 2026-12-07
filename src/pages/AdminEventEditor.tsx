@@ -111,7 +111,8 @@ export default function AdminEventEditor() {
     !!form.title &&
     !!form.eventDate &&
     !!form.venue &&
-    form.capacity > 0;
+    form.capacity > 0 &&
+    (!!form.posterUrl || !!posterFile);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -120,6 +121,8 @@ export default function AdminEventEditor() {
     setError('');
     setSuccess('');
 
+    let createdEventId: string | null = null;
+    let uploadedPosterPath: string | null = null;
     try {
       const id = isNew
         ? crypto.randomUUID()
@@ -129,17 +132,13 @@ export default function AdminEventEditor() {
         throw new Error('Enter an event title or slug.');
       }
 
-      let posterUrl = form.posterUrl.trim();
-      let posterStoragePath: string | null = null;
-      if (posterFile) {
-        const extension = posterFile.type === 'image/jpeg' ? 'jpg' : posterFile.type === 'image/webp' ? 'webp' : 'png';
-        posterStoragePath = `events/${id}/poster.${extension}`;
-        const { error: uploadError } = await supabase.storage.from('event-posters').upload(posterStoragePath, posterFile, { contentType: posterFile.type, upsert: true });
-        if (uploadError) throw uploadError;
-        posterUrl = supabase.storage.from('event-posters').getPublicUrl(posterStoragePath).data.publicUrl;
+      if (form.status === 'published' && !posterFile && !form.posterUrl.trim()) {
+        throw new Error('Upload an event poster before publishing this event.');
       }
-      if (posterUrl) {
-        const posterHost = new URL(posterUrl).hostname;
+
+      const existingPosterUrl = form.posterUrl.trim();
+      if (existingPosterUrl) {
+        const posterHost = new URL(existingPosterUrl).hostname;
         if (posterHost !== new URL(import.meta.env.VITE_SUPABASE_URL).hostname) {
           throw new Error('Event posters must be uploaded to Supabase Storage. Choose a poster file to replace this image.');
         }
@@ -148,7 +147,7 @@ export default function AdminEventEditor() {
       const payload = {
         ...form,
         slug: slugify(form.slug || form.title),
-        posterUrl,
+        posterUrl: existingPosterUrl,
         capacity: Number(form.capacity),
         maxTicketsPerBooking: Number(form.maxTicketsPerBooking),
       };
@@ -156,21 +155,34 @@ export default function AdminEventEditor() {
       if (isNew) {
         const created = await createEvent(
           id,
-          payload as Omit<
+          { ...payload, posterUrl: '', status: posterFile && payload.status === 'published' ? 'draft' : payload.status } as Omit<
             EventDoc,
             'reserved' | 'checkedIn' | 'createdAt' | 'updatedAt'
           >
         );
-        if (posterFile && posterStoragePath) await recordPosterAsset(created.id, posterStoragePath, posterFile);
-
-        setSuccess('Event created successfully.');
-
-        navigate(`/admin/events/${created.id}`, {
-          replace: true,
-        });
+        createdEventId = created.id;
       } else {
-        await updateEvent(id, payload);
-        if (posterFile && posterStoragePath) await recordPosterAsset(id, posterStoragePath, posterFile);
+        const stagedPayload = posterFile && !existingPosterUrl && payload.status === 'published'
+          ? { ...payload, status: 'draft' as EventStatus }
+          : payload;
+        await updateEvent(id, stagedPayload);
+      }
+
+      if (posterFile) {
+        const extension = posterFile.type === 'image/jpeg' ? 'jpg' : posterFile.type === 'image/webp' ? 'webp' : 'png';
+        uploadedPosterPath = `events/${id}/poster-${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from('event-posters').upload(uploadedPosterPath, posterFile, { contentType: posterFile.type, upsert: true });
+        if (uploadError) throw uploadError;
+        const uploadedPosterUrl = supabase.storage.from('event-posters').getPublicUrl(uploadedPosterPath).data.publicUrl;
+        await recordPosterAsset(id, uploadedPosterPath, posterFile);
+        await updateEvent(id, { ...payload, posterUrl: uploadedPosterUrl });
+        payload.posterUrl = uploadedPosterUrl;
+      }
+
+      if (isNew) {
+        setSuccess('Event created successfully.');
+        navigate(`/admin/events/${id}`, { replace: true });
+      } else {
 
         setSuccess('Event updated successfully.');
 
@@ -178,9 +190,16 @@ export default function AdminEventEditor() {
         setEvent(refreshed);
       }
     } catch (err: any) {
+      if (uploadedPosterPath) {
+        await supabase.from('event_assets').delete().eq('storage_path', uploadedPosterPath);
+        await supabase.storage.from('event-posters').remove([uploadedPosterPath]);
+      }
+      if (isNew && createdEventId) {
+        await supabase.from('events').delete().eq('id', createdEventId);
+      }
       const message = String(err?.message || 'Unable to save event.');
       setError(/"alg"|algorithm.*header|invalid.*jwt/i.test(message)
-        ? 'Supabase rejected the Firebase sign-in token. Add this Firebase project under Supabase Authentication → Third-Party Auth, then retry the upload.'
+        ? 'Your Supabase session was rejected. Sign out, sign in again, and retry the upload.'
         : message);
     } finally {
       setSaving(false);
@@ -599,7 +618,7 @@ export default function AdminEventEditor() {
               Slot capacity
             </li>
 
-            <li className={form.posterUrl ? 'done' : ''}>
+            <li className={form.posterUrl || posterFile ? 'done' : ''}>
               Event poster
             </li>
           </ul>

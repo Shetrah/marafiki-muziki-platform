@@ -215,11 +215,7 @@ export default function PublicTicket() {
       className="public-ticket-page"
       style={
         {
-          '--ticket-poster':
-            `url(${
-              event.posterUrl ||
-              '/poster.png'
-            })`,
+          '--ticket-poster': event.posterUrl ? `url(${event.posterUrl})` : 'none',
         } as CSSProperties
       }
     >
@@ -227,15 +223,7 @@ export default function PublicTicket() {
 
       <div className="public-ticket-wrap">
         <div className="ticket-poster-panel">
-          <img
-            src={
-              event.posterUrl ||
-              '/poster.png'
-            }
-            alt={
-              event.title
-            }
-          />
+          {event.posterUrl && <img src={event.posterUrl} alt={event.title} />}
 
           <span>
             OFFICIAL
