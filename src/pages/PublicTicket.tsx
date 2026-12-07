@@ -34,6 +34,7 @@ import type {
   EventWithId,
   PublicTicketWithId,
 } from '../lib/types';
+import SEO from '../components/SEO';
 
 import {
   downloadTicketPdf,
@@ -211,6 +212,8 @@ export default function PublicTicket() {
   }
 
   return (
+    <>
+    <SEO title="Your Marafiki Muziki E-Ticket" description="Private event ticket and entry details." noIndex/>
     <section
       className="public-ticket-page"
       style={
@@ -440,5 +443,6 @@ export default function PublicTicket() {
         </div>
       </div>
     </section>
+    </>
   );
 }

@@ -5,6 +5,7 @@ import { createBooking, getEvent } from '../lib/data';
 import { formatDate, formatKes, formatTimeRange, isEventPast } from '../lib/format';
 import { supabaseAuth } from '../lib/supabase';
 import type { EventWithId } from '../lib/types';
+import SEO from '../components/SEO';
 
 export default function EventDetails() {
   const { eventId = '' } = useParams();
@@ -30,6 +31,21 @@ export default function EventDetails() {
   const attendanceRate = event && event.reserved > 0 ? Math.round((event.checkedIn / event.reserved) * 100) : null;
   const bookingRate = event && event.capacity > 0 ? Math.round((event.reserved / event.capacity) * 100) : null;
   const totalAmountKes = event ? event.priceKes * form.quantity : 0;
+  const eventSchema = event ? {
+    '@context': 'https://schema.org',
+    '@type': 'MusicEvent',
+    name: event.title,
+    description: event.description || `Live music event by Marafiki Muziki at ${event.venue || 'a venue in Kenya'}.`,
+    startDate: `${event.eventDate}T${event.startTime}`,
+    ...(event.endTime ? { endDate: `${event.eventDate}T${event.endTime}` } : {}),
+    eventStatus: 'https://schema.org/EventScheduled',
+    eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+    performer: { '@type': 'MusicGroup', name: event.musicBy || 'Marafiki Muziki' },
+    organizer: { '@type': 'Organization', name: 'Marafiki Muziki', url: 'https://www.marafikimuziki.co.ke/' },
+    ...(event.venue ? { location: { '@type': 'Place', name: event.venue, ...(event.venueNote ? { address: event.venueNote } : {}) } } : {}),
+    ...(event.posterUrl ? { image: [event.posterUrl] } : {}),
+    offers: { '@type': 'Offer', price: event.priceKes, priceCurrency: 'KES', availability: available > 0 ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut', url: `https://www.marafikimuziki.co.ke/events/${event.id}` },
+  } : undefined;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -70,6 +86,7 @@ export default function EventDetails() {
   if (!event) return <div className="center-screen">Event not found.</div>;
 
   return <>
+    <SEO title={event.title + ' | Marafiki Muziki Events'} description={`${event.title} — ${formatDate(event.eventDate)}${event.venue ? ` at ${event.venue}` : ''}. ${event.priceKes > 0 ? `Tickets ${formatKes(event.priceKes)} per person.` : 'Free entry.'} View details and book online.`} path={`/events/${event.id}`} image={event.posterUrl || undefined} noIndex={pastEvent} structuredData={eventSchema}/>
     <section className="event-detail-hero">
       <div className="event-detail-bg" style={{backgroundImage:event.posterUrl ? `linear-gradient(90deg,rgba(5,5,5,.98),rgba(5,5,5,.72),rgba(5,5,5,.2)),url(${event.posterUrl})` : 'linear-gradient(90deg,#050505,#15100d)'}}/>
       <div className="event-detail-copy"><span className="hero-kicker">MARAFIKI MUZIKI PRESENTS</span><h1>{event.title}</h1>{event.description && <p>{event.description}</p>}<div className="detail-meta"><span><CalendarDays/> {formatDate(event.eventDate)}</span><span><Clock3/> {formatTimeRange(event.startTime,event.endTime)}</span>{event.venue && <span><MapPin/> {event.venue}</span>}{event.musicBy && <span><Music2/> {event.musicBy}</span>}</div></div>

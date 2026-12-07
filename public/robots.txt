@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /ticket/
+
+Sitemap: https://www.marafikimuziki.co.ke/sitemap.xml

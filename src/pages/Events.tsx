@@ -4,6 +4,7 @@ import { ArrowRight, CalendarDays, MapPin, Music2, Ticket, Users } from 'lucide-
 import { subscribePublicEventHistory } from '../lib/data';
 import { formatDate, formatKes, formatTimeRange, isEventPast } from '../lib/format';
 import type { EventWithId } from '../lib/types';
+import SEO from '../components/SEO';
 
 function percent(numerator: number, denominator: number) {
   return denominator > 0 ? Math.round((numerator / denominator) * 100) : null;
@@ -42,7 +43,7 @@ export default function Events() {
     return { upcoming, past };
   }, [events]);
 
-  return <section className="events-page section-pad">
+  return <><SEO title="Live Music Events in Kenya | Marafiki Muziki" description="Browse upcoming Marafiki Muziki events, see dates, venues and ticket prices, and explore attendance records from past events." path="/events"/><section className="events-page section-pad">
     <div className="page-hero"><span className="section-tag">MARAFIKI EVENTS</span><h1>Find your next <em>vibe.</em></h1><p>Explore upcoming events or look back at past nights, with attendance records from ticket check-ins.</p></div>
     {error && <div className="error-box">{error}</div>}
     <section className="events-group"><div className="events-group-heading"><span className="section-tag">WHAT'S NEXT</span><h2>Upcoming events</h2><p>Event details, availability and booking information.</p></div>
@@ -55,5 +56,5 @@ export default function Events() {
         {past.length === 0 && !error && <div className="empty-public-card"><CalendarDays/><h3>Past event records will appear here.</h3><p>Completed event details and attendance summaries will be available here.</p></div>}
       </div>
     </section>
-  </section>;
+  </section></>;
 }

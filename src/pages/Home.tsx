@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import SEO from '../components/SEO';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Music2, Sparkles, Ticket } from 'lucide-react';
 import { subscribePublishedEvents } from '../lib/data';
@@ -13,6 +14,7 @@ export default function Home() {
 
   return (
     <>
+      <SEO title="Marafiki Muziki | Live Music & Events in Kenya" description="Discover upcoming Marafiki Muziki live music events in Kenya. Explore event details, check availability and reserve your space online." path="/" structuredData={{'@context':'https://schema.org','@type':'MusicGroup',name:'Marafiki Muziki',url:'https://www.marafikimuziki.co.ke/',description:'A Band That Brings You Home. Discover live music events and performances in Kenya.'}}/>
       <section className="brand-hero">
         <div className="hero-noise"/>
         <div className="hero-copy-wide">
