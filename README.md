@@ -52,4 +52,18 @@ Keep the service account and service-role key outside the repository. The import
 - Event posters are public files in `event-posters` (30 MB limit); generated ticket files are private in `generated-tickets`.
 - `create_booking` checks event state and capacity and creates the booking/ticket atomically. `check_in_ticket` verifies and checks in a ticket atomically.
 
+## Event booking payments
+
+- Admins set an event to free entry (`KES 0`) or enter a per-person price in whole Kenyan shillings. Paid reservations remain pending and hold capacity until PayHero confirms the M-Pesa request; a ticket is issued only after confirmation.
+- Set a newly rotated PayHero credential as a Supabase Edge Function secret; never add it to Vite variables or commit it:
+
+  ```sh
+  npx supabase secrets set PAYHERO_BASIC_AUTH="Basic <new-payhero-basic-auth>"
+  npx supabase functions deploy payhero-initiate
+  npx supabase functions deploy payhero-check-payment
+  npx supabase functions deploy payhero-callback
+  ```
+
+- `payhero-callback` checks PayHero's transaction-status endpoint before marking a booking paid. The callback URL is generated from the Supabase project URL.
+
 Routes: `/`, `/events`, `/events/:eventId`, `/ticket/:eventId/:ticketId`, `/admin`, `/admin/dashboard`, and `/admin/events`.

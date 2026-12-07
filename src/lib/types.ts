@@ -12,6 +12,7 @@ export type EventDoc = {
   venueNote: string;
   musicBy: string;
   posterUrl: string;
+  priceKes: number;
   capacity: number;
   reserved: number;
   checkedIn: number;
@@ -29,7 +30,7 @@ export type BookingDoc = {
   phone: string;
   email: string;
   quantity: number;
-  status: 'confirmed' | 'cancelled' | 'refunded';
+  status: 'pending_payment' | 'confirmed' | 'cancelled' | 'refunded';
   checkedIn: boolean;
   checkedInAt?: string | null;
   checkedInBy?: string | null;

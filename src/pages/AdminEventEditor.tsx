@@ -40,6 +40,7 @@ const initial = {
   venueNote: '',
   musicBy: '',
   posterUrl: '',
+  priceKes: 0,
   capacity: 100,
   maxTicketsPerBooking: 4,
   bookingOpen: true,
@@ -88,6 +89,7 @@ export default function AdminEventEditor() {
           venueNote: e.venueNote,
           musicBy: e.musicBy,
           posterUrl: e.posterUrl,
+          priceKes: e.priceKes,
           capacity: e.capacity,
           maxTicketsPerBooking: e.maxTicketsPerBooking,
           bookingOpen: e.bookingOpen,
@@ -150,6 +152,7 @@ export default function AdminEventEditor() {
         posterUrl: existingPosterUrl,
         capacity: Number(form.capacity),
         maxTicketsPerBooking: Number(form.maxTicketsPerBooking),
+        priceKes: Number(form.priceKes),
       };
 
       if (isNew) {
@@ -404,6 +407,32 @@ export default function AdminEventEditor() {
               />
             </label>
           </div>
+
+          <div className={`two-cols${form.priceKes === 0 ? ' one-field' : ''}`}>
+            <label>
+              Entry type
+              <select
+                value={form.priceKes === 0 ? 'free' : 'paid'}
+                onChange={(e) => setForm({ ...form, priceKes: e.target.value === 'free' ? 0 : Math.max(form.priceKes, 1) })}
+              >
+                <option value="free">Free entry</option>
+                <option value="paid">Paid entry</option>
+              </select>
+            </label>
+            {form.priceKes > 0 && <label>
+              Price per person (KES)
+              <input
+                type="number"
+                min={1}
+                max={10000000}
+                step={1}
+                required
+                value={form.priceKes}
+                onChange={(e) => setForm({ ...form, priceKes: Math.max(1, Number(e.target.value) || 1) })}
+              />
+            </label>}
+          </div>
+          {form.priceKes > 0 && <p className="event-price-help">Guests pay this amount per person through M-Pesa when they book.</p>}
 
           <div className="two-cols">
             <label>
@@ -694,12 +723,12 @@ export default function AdminEventEditor() {
                         className={
                           b.checkedIn
                             ? 'table-status checked'
+                            : b.status === 'pending_payment'
+                            ? 'table-status pending'
                             : 'table-status'
                         }
                       >
-                        {b.checkedIn
-                          ? 'Checked in'
-                          : 'Confirmed'}
+                        {b.checkedIn ? 'Checked in' : b.status === 'pending_payment' ? 'Payment pending' : b.status}
                       </span>
                     </td>
                   </tr>

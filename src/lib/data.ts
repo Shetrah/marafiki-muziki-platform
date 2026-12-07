@@ -19,6 +19,7 @@ function eventFromRow(row: EventRow): EventWithId {
     venueNote: row.venue_note,
     musicBy: row.music_by,
     posterUrl,
+    priceKes: row.price_kes ?? 0,
     capacity: row.capacity,
     reserved: row.reserved,
     checkedIn: row.checked_in,
@@ -51,6 +52,7 @@ function eventPayload(payload: Partial<EventDoc>) {
     venue_note: rest.venueNote,
     music_by: rest.musicBy,
     ...(posterUrl !== undefined ? { poster_path: posterUrl ? storagePathFromPublicUrl(posterUrl, 'event-posters') : null } : {}),
+    price_kes: rest.priceKes,
     capacity: rest.capacity,
     max_tickets_per_booking: rest.maxTicketsPerBooking,
     booking_open: rest.bookingOpen,
@@ -229,7 +231,7 @@ export async function deleteEvent(eventId: string) {
 export async function createBooking(eventId: string, input: { fullName: string; phone: string; email: string; quantity: number }) {
   await ensureGuestAuth();
   const id = await resolveEventId(eventId);
-  const { data, error } = await supabaseAuth.rpc('create_booking', {
+  const { data, error } = await supabaseAuth.rpc('start_event_booking', {
     p_event_id: id,
     p_full_name: input.fullName.trim(),
     p_email: input.email.trim().toLowerCase(),
@@ -238,8 +240,29 @@ export async function createBooking(eventId: string, input: { fullName: string; 
   });
   if (error) throw new Error(error.message.replace(/^.*DETAIL: /, ''));
   const result = Array.isArray(data) ? data[0] : data;
-  if (!result?.ticket_id || !result?.booking_code) throw new Error('Booking could not be completed.');
-  return { ticketId: result.ticket_id as string, bookingCode: result.booking_code as string };
+  if (!result?.booking_id || !result?.booking_code) throw new Error('Booking could not be completed.');
+  if (!result.payment_required) {
+    if (!result.ticket_id) throw new Error('Booking ticket could not be created.');
+    return { ticketId: result.ticket_id as string, bookingCode: result.booking_code as string, paymentRequired: false as const };
+  }
+  if (!result.payment_id) throw new Error('Payment request could not be created.');
+  const { data: payment, error: paymentError } = await supabaseAuth.functions.invoke('payhero-initiate', {
+    body: { paymentId: result.payment_id },
+  });
+  if (paymentError) {
+    const context = paymentError.context as Response | undefined;
+    const responseBody = context?.json ? await context.json().catch(() => ({})) : {};
+    throw new Error(responseBody?.error || paymentError.message || 'Could not start the M-Pesa payment.');
+  }
+  if (!payment?.ok) throw new Error(payment?.error || 'Could not start the M-Pesa payment.');
+  return {
+    ticketId: null,
+    bookingCode: result.booking_code as string,
+    paymentRequired: true as const,
+    paymentId: result.payment_id as string,
+    amountKes: Number(result.amount_kes),
+    eventName: String(payment.eventName ?? ''),
+  };
 }
 
 export async function getPublicTicket(eventId: string, ticketId: string) {

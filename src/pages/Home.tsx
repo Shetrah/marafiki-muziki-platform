@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Music2, Sparkles, Ticket } from 'lucide-react';
 import { subscribePublishedEvents } from '../lib/data';
-import { formatDate, formatTimeRange, isEventPast } from '../lib/format';
+import { formatDate, formatKes, formatTimeRange, isEventPast } from '../lib/format';
 import type { EventWithId } from '../lib/types';
 
 export default function Home() {
@@ -44,6 +44,7 @@ export default function Home() {
               <div className="event-meta-grid">
                 <div><CalendarDays/><span>{formatDate(featured.eventDate)}</span></div>
                 <div><Music2/><span>{formatTimeRange(featured.startTime, featured.endTime)}</span></div>
+                <div><Ticket/><span>{featured.priceKes > 0 ? `${formatKes(featured.priceKes)} per person` : 'Free entry'}</span></div>
               </div>
               <div className="slot-meter"><span>{Math.max(featured.capacity-featured.reserved,0)} spaces remaining</span><div><i style={{width:`${Math.min(100,(featured.reserved/Math.max(featured.capacity,1))*100)}%`}}/></div></div>
               <Link className="button primary" to={`/events/${featured.id}`}>View Event <ArrowRight size={18}/></Link>
@@ -55,7 +56,7 @@ export default function Home() {
       <section className="events-teaser section-pad">
         <div className="section-heading"><span>EVENTS</span><h2>Choose your vibe.</h2></div>
         <div className="event-card-grid">
-          {upcomingEvents.slice(0,3).map(event => <Link to={`/events/${event.id}`} className="public-event-card" key={event.id}><div className="event-card-image">{event.posterUrl && <img src={event.posterUrl} alt={event.title}/>}<span>{Math.max(event.capacity-event.reserved,0)} left</span></div><div className="event-card-body"><small>{formatDate(event.eventDate)}</small><h3>{event.title}</h3><p>{event.venue}</p><div>View & book <ArrowRight size={16}/></div></div></Link>)}
+          {upcomingEvents.slice(0,3).map(event => <Link to={`/events/${event.id}`} className="public-event-card" key={event.id}><div className="event-card-image">{event.posterUrl && <img src={event.posterUrl} alt={event.title}/>}<span>{Math.max(event.capacity-event.reserved,0)} left</span></div><div className="event-card-body"><small>{formatDate(event.eventDate)}</small><h3>{event.title}</h3><p>{event.venue}</p><p>{event.priceKes > 0 ? formatKes(event.priceKes) : 'Free entry'}</p><div>View & book <ArrowRight size={16}/></div></div></Link>)}
           {upcomingEvents.length === 0 && <div className="empty-public-card"><Music2/><h3>New experiences are coming.</h3><p>Upcoming Marafiki Muziki events will appear here as soon as they are published.</p></div>}
         </div>
         {upcomingEvents.length > 0 && <div className="center-action"><Link className="button glass" to="/events">View All Events</Link></div>}

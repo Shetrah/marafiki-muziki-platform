@@ -31,6 +31,10 @@ export function isEventPast(eventDate: string, status?: string) {
   return status === 'completed' || eventDate < todayIsoDate();
 }
 
+export function formatKes(amount: number) {
+  return `KES ${new Intl.NumberFormat('en-KE', { maximumFractionDigits: 0 }).format(amount)}`;
+}
+
 export function slugify(value: string) {
   return value
     .toLowerCase()

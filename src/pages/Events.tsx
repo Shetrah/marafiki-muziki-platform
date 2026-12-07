@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, MapPin, Music2, Users } from 'lucide-react';
+import { ArrowRight, CalendarDays, MapPin, Music2, Ticket, Users } from 'lucide-react';
 import { subscribePublicEventHistory } from '../lib/data';
-import { formatDate, formatTimeRange, isEventPast } from '../lib/format';
+import { formatDate, formatKes, formatTimeRange, isEventPast } from '../lib/format';
 import type { EventWithId } from '../lib/types';
 
 function percent(numerator: number, denominator: number) {
@@ -18,7 +18,7 @@ function EventCard({ event, past }: { event: EventWithId; past: boolean }) {
       <span className={past ? 'event-status-badge' : available === 0 ? 'sold-out-badge' : 'spaces-badge'}>{past ? 'PAST EVENT' : available === 0 ? 'SOLD OUT' : `${available} SPACES LEFT`}</span>
     </Link>
     <div className="event-list-info"><small>{formatDate(event.eventDate)}</small><h2>{event.title}</h2>{event.description && <p>{event.description}</p>}
-      <div className="event-info-lines"><span><CalendarDays/> {formatTimeRange(event.startTime, event.endTime)}</span>{event.venue && <span><MapPin/> {event.venue}</span>}{event.musicBy && <span><Music2/> {event.musicBy}</span>}</div>
+      <div className="event-info-lines"><span><CalendarDays/> {formatTimeRange(event.startTime, event.endTime)}</span>{event.venue && <span><MapPin/> {event.venue}</span>}{event.musicBy && <span><Music2/> {event.musicBy}</span>}<span><Ticket/> {event.priceKes > 0 ? `${formatKes(event.priceKes)} per person` : 'Free entry'}</span></div>
       {past ? <><div className="past-event-metrics" aria-label="Event attendance summary">
         <div className="event-metric"><Users/><strong>{event.checkedIn}</strong><span>Guests checked in</span></div>
         <div className="event-metric"><strong>{attendanceRate === null ? '—' : `${attendanceRate}%`}</strong><span>Of reserved guests attended</span></div>
